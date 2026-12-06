@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block title %}Dinosaurs | Jurassic World DBMS{% endblock %}
+{% block page_title %}Dinosaur Management{% endblock %}
+{% block page_subtitle %}Track registered specimens, species lineage, habitat containment, and health status{% endblock %}
+
+{% block content %}
+{% if dinosaurs %}
+<section class="specimen-grid reveal-on-scroll" aria-label="Registered Dinosaur Specimens">
+    {% for d in dinosaurs %}
+    {% set sp_lower = (d.species_name or '')|lower %}
+    {% if 'tyrannosaurus' in sp_lower or 't-rex' in sp_lower %}
+        {% set img_file = 'images/dino_trex.jpg' %}
+    {% elif 'raptor' in sp_lower %}
+        {% set img_file = 'images/dino_raptor.jpg' %}
+    {% elif 'triceratops' in sp_lower %}
+        {% set img_file = 'images/dino_trike.jpg' %}
+    {% elif 'brachiosaurus' in sp_lower %}
+        {% set img_file = 'images/dino_brachio.jpg' %}
+    {% else %}
+        {% set img_file = 'images/park_banner.jpg' %}
+    {% endif %}
+    <article class="specimen-card card-3d" data-tilt>
+        <div class="specimen-media">
+            <img src="{{ url_for('static', filename=img_file) }}" alt="{{ d.species_name }} specimen {{ d.dinosaur_name }}" loading="lazy">
+            <span class="specimen-id-tag">SPECIMEN #{{ d.dinosaur_id }}</span>
+        </div>
+        <div class="specimen-body">
+            <h3 class="specimen-name">{{ d.dinosaur_name }}</h3>
+            <div class="specimen-species">{{ d.species_name }} &bull; {{ d.habitat_name or 'Unassigned' }}</div>
+            <div class="specimen-meta-row">
+                <span class="badge {% if d.diet == 'Carnivore' %}badge-danger{% elif d.diet == 'Herbivore' %}badge-ok{% else %}badge-warn{% endif %}">{{ d.diet }}</span>
+                <span class="badge {% if d.health_status == 'Healthy' %}badge-ok{% elif d.health_status == 'Under Observation' %}badge-warn{% else %}badge-danger{% endif %}">{{ d.health_status }}</span>
+                <span class="badge {% if d.status == 'Alive' %}badge-info{% else %}badge-muted{% endif %}">{{ d.status }}</span>
+            </div>
+        </div>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('dinosaurs.index') }}">
+            <input type="text" name="search" placeholder="Search dinosaur or species..." value="{{ filters.search }}">
+            <select name="species_id">
+                <option value="">All Species</option>
+                {% for sp in species_list %}
+                <option value="{{ sp.species_id }}" {% if filters.species_id == sp.species_id|string %}selected{% endif %}>{{ sp.species_name }}</option>
+                {% endfor %}
+            </select>
+            <select name="habitat_id">
+                <option value="">All Habitats</option>
+                {% for h in habitats_list %}
+                <option value="{{ h.habitat_id }}" {% if filters.habitat_id == h.habitat_id|string %}selected{% endif %}>{{ h.habitat_name }}</option>
+                {% endfor %}
+            </select>
+            <select name="health_status">
+                <option value="">All Health</option>
+                {% for val in choices.dino_health %}
+                <option value="{{ val }}" {% if filters.health_status == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <select name="status">
+                <option value="">All Statuses</option>
+                {% for val in choices.dino_status %}
+                <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('dinosaurs.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Add Dinosaur</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Species</th>
+                    <th>Habitat</th>
+                    <th>Sex</th>
+                    <th>Birth Date</th>
+                    <th>Health</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in dinosaurs %}
+                <tr>
+                    <td class="mono">#{{ d.dinosaur_id }}</td>
+                    <td><strong>{{ d.dinosaur_name }}</strong></td>
+                    <td>{{ d.species_name }} <span class="panel-meta">({{ d.diet }})</span></td>
+                    <td>{{ d.habitat_name or 'Unassigned' }}</td>
+                    <td>{{ d.sex or '-' }}</td>
+                    <td class="mono">{{ d.birth_date or '-' }}</td>
+                    <td>
+                        <span class="badge {% if d.health_status == 'Healthy' %}badge-ok{% elif d.health_status == 'Under Observation' %}badge-warn{% else %}badge-danger{% endif %}">
+                            {{ d.health_status }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge {% if d.status == 'Alive' %}badge-ok{% elif d.status == 'Transferred' %}badge-info{% else %}badge-muted{% endif %}">
+                            {{ d.status }}
+                        </span>
+                    </td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('dinosaurs.edit', dinosaur_id=d.dinosaur_id) }}"
+                            data-fields="{{ {
+                                'dinosaur_name': d.dinosaur_name,
+                                'species_id': d.species_id,
+                                'habitat_id': d.habitat_id or '',
+                                'sex': d.sex or '',
+                                'birth_date': d.birth_date|string if d.birth_date else '',
+                                'health_status': d.health_status,
+                                'status': d.status
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('dinosaurs.delete', dinosaur_id=d.dinosaur_id) }}"
+                            data-label="Dinosaur {{ d.dinosaur_name }} (#{{ d.dinosaur_id }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="empty-state">No dinosaurs match the selected criteria.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro dinosaur_form_fields() %}
+<div class="form-grid">
+    <div class="form-group">
+        <label>Dinosaur Name *</label>
+        <input type="text" name="dinosaur_name" required maxlength="100">
+    </div>
+    <div class="form-group">
+        <label>Species *</label>
+        <select name="species_id" required>
+            <option value="">Select species...</option>
+            {% for sp in species_list %}
+            <option value="{{ sp.species_id }}">{{ sp.species_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Habitat</label>
+        <select name="habitat_id">
+            <option value="">Unassigned</option>
+            {% for h in habitats_list %}
+            <option value="{{ h.habitat_id }}">{{ h.habitat_name }} (Cap: {{ h.capacity }})</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Sex</label>
+        <select name="sex">
+            <option value="">Select sex...</option>
+            {% for val in choices.dino_sex %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Birth Date</label>
+        <input type="date" name="birth_date">
+    </div>
+    <div class="form-group">
+        <label>Health Status *</label>
+        <select name="health_status" required>
+            {% for val in choices.dino_health %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group full">
+        <label>Status *</label>
+        <select name="status" required>
+            {% for val in choices.dino_status %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Add New Dinosaur</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('dinosaurs.add') }}">
+            {{ dinosaur_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Dinosaur</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Dinosaur</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ dinosaur_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Dinosaur</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

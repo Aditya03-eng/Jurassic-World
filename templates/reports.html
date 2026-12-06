@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+{% block title %}SQL Reports | Jurassic World DBMS{% endblock %}
+{% block page_title %}DBMS Analytical Reports{% endblock %}
+{% block page_subtitle %}Live SQL JOINs, LEFT JOINs, GROUP BY, HAVING, aggregates, and subqueries{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">1. Dinosaur Count by Species</h3>
+            <span class="badge badge-info">LEFT JOIN + GROUP BY</span>
+        </div>
+        <div class="chart-box" style="height: 210px; margin-bottom: 14px;">
+            <canvas id="speciesChart"></canvas>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Species</th><th>Diet</th><th>Count</th></tr></thead>
+                <tbody>
+                    {% for row in by_species %}
+                    <tr>
+                        <td><strong>{{ row.species_name }}</strong></td>
+                        <td>{{ row.diet }}</td>
+                        <td class="mono">{{ row.dinosaur_count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">2 &amp; 4. Habitat Count &amp; Occupancy</h3>
+            <span class="badge badge-info">LEFT JOIN + CASE + ROUND</span>
+        </div>
+        <div class="chart-box" style="height: 210px; margin-bottom: 14px;">
+            <canvas id="habitatChart"></canvas>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Habitat</th><th>Security</th><th>Alive / Cap</th><th>Occupancy %</th></tr></thead>
+                <tbody>
+                    {% for row in by_habitat %}
+                    <tr>
+                        <td><strong>{{ row.habitat_name }}</strong></td>
+                        <td>{{ row.security_level }}</td>
+                        <td class="mono">{{ row.alive_dinosaurs }} / {{ row.capacity }}</td>
+                        <td class="mono">{{ row.occupancy_pct or 0 }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<div class="grid-2">
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">3. Health Status Distribution</h3>
+            <span class="badge badge-info">GROUP BY</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Health Status</th><th>Dinosaurs</th></tr></thead>
+                <tbody>
+                    {% for row in health_distribution %}
+                    <tr>
+                        <td><strong>{{ row.health_status }}</strong></td>
+                        <td class="mono">{{ row.dinosaur_count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">6. Revenue Summary</h3>
+            <span class="badge badge-info">GROUP BY + SUM + AVG</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Ticket Type</th><th>Status</th><th>Bookings</th><th>Tickets</th><th>Revenue</th><th>Avg</th></tr></thead>
+                <tbody>
+                    {% for row in revenue_summary %}
+                    <tr>
+                        <td><strong>{{ row.ticket_type }}</strong></td>
+                        <td>{{ row.booking_status }}</td>
+                        <td class="mono">{{ row.booking_count }}</td>
+                        <td class="mono">{{ row.total_tickets }}</td>
+                        <td class="mono">${{ "%.2f"|format(row.total_revenue) }}</td>
+                        <td class="mono">${{ "%.2f"|format(row.avg_booking_amount) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<section class="panel reveal-on-scroll">
+    <div class="panel-header">
+        <h3 class="panel-title">5. Visitor Booking Summary</h3>
+        <span class="badge badge-info">LEFT JOIN + GROUP BY + HAVING</span>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Visitor</th><th>Email</th><th>Bookings</th><th>Total Tickets</th><th>Total Spent</th></tr></thead>
+            <tbody>
+                {% for row in visitor_bookings %}
+                <tr>
+                    <td><strong>{{ row.full_name }}</strong></td>
+                    <td>{{ row.email or '-' }}</td>
+                    <td class="mono">{{ row.booking_count }}</td>
+                    <td class="mono">{{ row.total_tickets }}</td>
+                    <td class="mono">${{ "%.2f"|format(row.total_spent) }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="empty-state">No visitor booking records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="grid-2">
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">7A. Feeding Statistics by Food Type</h3>
+            <span class="badge badge-info">GROUP BY + SUM + AVG</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Food Type</th><th>Schedules</th><th>Total (kg)</th><th>Average (kg)</th></tr></thead>
+                <tbody>
+                    {% for row in feeding_stats %}
+                    <tr>
+                        <td><strong>{{ row.food_type }}</strong></td>
+                        <td class="mono">{{ row.schedule_count }}</td>
+                        <td class="mono">{{ row.total_kg }} kg</td>
+                        <td class="mono">{{ row.avg_kg }} kg</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">7B. Above-Average Feeding Portions</h3>
+            <span class="badge badge-warn">SUBQUERY</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Dinosaur</th><th>Species</th><th>Food</th><th>Quantity (kg)</th></tr></thead>
+                <tbody>
+                    {% for row in above_avg_feedings %}
+                    <tr>
+                        <td><strong>{{ row.dinosaur_name }}</strong></td>
+                        <td>{{ row.species_name }}</td>
+                        <td>{{ row.food_type }}</td>
+                        <td class="mono">{{ row.quantity_kg }} kg</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="empty-state">No feedings above average.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<section class="panel reveal-on-scroll">
+    <div class="panel-header">
+        <h3 class="panel-title">8. Veterinary Examination History</h3>
+        <span class="badge badge-info">MULTI-TABLE JOIN</span>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Date</th><th>Dinosaur</th><th>Species</th><th>Veterinarian</th><th>Diagnosis</th><th>Treatment</th><th>Next Checkup</th></tr></thead>
+            <tbody>
+                {% for row in veterinary_history %}
+                <tr>
+                    <td class="mono">{{ row.examination_date }}</td>
+                    <td><strong>{{ row.dinosaur_name }}</strong></td>
+                    <td>{{ row.species_name }}</td>
+                    <td>{{ row.veterinarian }}</td>
+                    <td>{{ row.diagnosis or '-' }}</td>
+                    <td>{{ row.treatment or '-' }}</td>
+                    <td class="mono">{{ row.next_checkup or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="empty-state">No veterinary history available.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="grid-2">
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">9. Incident Summary &amp; Log</h3>
+            <span class="badge badge-info">GROUP BY + JOIN</span>
+        </div>
+        <div class="table-wrap" style="margin-bottom: 14px;">
+            <table>
+                <thead><tr><th>Severity</th><th>Resolution</th><th>Count</th></tr></thead>
+                <tbody>
+                    {% for row in incident_summary %}
+                    <tr>
+                        <td><strong>{{ row.severity }}</strong></td>
+                        <td>{{ row.resolution_status }}</td>
+                        <td class="mono">{{ row.incident_count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Type</th><th>Habitat</th><th>Dinosaur</th><th>Reported By</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for row in incident_details %}
+                    <tr>
+                        <td><strong>{{ row.incident_type }}</strong></td>
+                        <td>{{ row.habitat_name }}</td>
+                        <td>{{ row.dinosaur_name or 'N/A' }}</td>
+                        <td>{{ row.reported_by }}</td>
+                        <td>{{ row.resolution_status }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">10. Breeding Records Report</h3>
+            <span class="badge badge-info">SELF-REF JOIN + LEFT JOIN</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>ID</th><th>Parent 1</th><th>Parent 2</th><th>Offspring</th><th>Breeding Date</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for row in breeding_summary %}
+                    <tr>
+                        <td class="mono">#{{ row.breeding_id }}</td>
+                        <td><strong>{{ row.parent1_name }}</strong></td>
+                        <td><strong>{{ row.parent2_name }}</strong></td>
+                        <td>{{ row.offspring_name or 'Pending' }}</td>
+                        <td class="mono">{{ row.breeding_date }}</td>
+                        <td>{{ row.status }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="empty-state">No breeding records available.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    if (typeof Chart === "undefined") return;
+
+    const chartAnim = window.JW_REDUCED_MOTION
+        ? false
+        : { duration: 900, easing: "easeOutQuart" };
+
+    const speciesEl = document.getElementById("speciesChart");
+    if (speciesEl) {
+        new Chart(speciesEl, {
+            type: "bar",
+            data: {
+                labels: {{ by_species | map(attribute='species_name') | list | tojson }},
+                datasets: [{
+                    label: "Dinosaurs",
+                    data: {{ by_species | map(attribute='dinosaur_count') | list | tojson }},
+                    backgroundColor: "rgba(16, 185, 129, 0.7)",
+                    hoverBackgroundColor: "rgba(52, 211, 153, 0.9)",
+                    borderColor: "#34d399",
+                    borderWidth: 1,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: chartAnim,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: "#cbd5e1" }, grid: { color: "rgba(255,255,255,0.05)" } },
+                    y: { beginAtZero: true, ticks: { color: "#cbd5e1", stepSize: 1 }, grid: { color: "rgba(255,255,255,0.05)" } }
+                }
+            }
+        });
+    }
+
+    const habEl = document.getElementById("habitatChart");
+    if (habEl) {
+        new Chart(habEl, {
+            type: "bar",
+            data: {
+                labels: {{ by_habitat | map(attribute='habitat_name') | list | tojson }},
+                datasets: [
+                    {
+                        label: "Alive Dinosaurs",
+                        data: {{ by_habitat | map(attribute='alive_dinosaurs') | list | tojson }},
+                        backgroundColor: "rgba(245, 158, 11, 0.78)",
+                        hoverBackgroundColor: "rgba(245, 158, 11, 0.95)",
+                        borderRadius: 6
+                    },
+                    {
+                        label: "Max Capacity",
+                        data: {{ by_habitat | map(attribute='capacity') | list | tojson }},
+                        backgroundColor: "rgba(148, 163, 184, 0.28)",
+                        hoverBackgroundColor: "rgba(148, 163, 184, 0.45)",
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: chartAnim,
+                plugins: { legend: { labels: { color: "#cbd5e1" } } },
+                scales: {
+                    x: { ticks: { color: "#cbd5e1" }, grid: { color: "rgba(255,255,255,0.05)" } },
+                    y: { beginAtZero: true, ticks: { color: "#cbd5e1" }, grid: { color: "rgba(255,255,255,0.05)" } }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

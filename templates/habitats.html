@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Habitats | Jurassic World DBMS{% endblock %}
+{% block page_title %}Habitat &amp; Containment Management{% endblock %}
+{% block page_subtitle %}Monitor enclosure capacity, live occupancy, security level, and sector location{% endblock %}
+
+{% block content %}
+{% if habitats %}
+<section class="sector-grid reveal-on-scroll" aria-label="Containment Sector Telemetry">
+    {% for h in habitats %}
+    {% set pct = ((h.occupancy / h.capacity) * 100) if h.capacity else 0 %}
+    {% set sec_class = 'sec-maximum' if h.security_level == 'Maximum' else ('sec-high' if h.security_level == 'High' else 'sec-normal') %}
+    {% set ring_color = '#ef4444' if h.security_level == 'Maximum' else ('#f59e0b' if h.security_level == 'High' else '#34d399') %}
+    <article class="sector-card card-3d {{ sec_class }}" data-tilt>
+        <div style="min-width: 0;">
+            <div class="mono" style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 4px;">SECTOR #{{ h.habitat_id }} &bull; {{ h.location or 'Park Zone' }}</div>
+            <h3 style="font-family: 'Space Grotesk', sans-serif; margin: 0 0 4px; font-size: 1.05rem;">{{ h.habitat_name }}</h3>
+            <div class="panel-meta" style="margin-bottom: 8px;">{{ h.habitat_type or 'Enclosure' }} &bull; {{ h.occupancy }}/{{ h.capacity }} occupied</div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <span class="badge {% if h.security_level == 'Maximum' %}badge-danger{% elif h.security_level == 'High' %}badge-warn{% else %}badge-info{% endif %}">{{ h.security_level or 'Standard' }}</span>
+                <span class="badge {% if h.status == 'Active' %}badge-ok{% elif h.status == 'Maintenance' %}badge-warn{% else %}badge-muted{% endif %}">{{ h.status }}</span>
+            </div>
+        </div>
+        <div class="sector-ring">
+            <svg viewBox="0 0 74 74">
+                <circle class="sector-ring-bg" cx="37" cy="37" r="30"></circle>
+                <circle class="sector-ring-fill" cx="37" cy="37" r="30" data-ring-pct="{{ [pct, 100]|min }}" style="stroke: {{ ring_color }};"></circle>
+            </svg>
+            <span class="sector-ring-text">{{ "%.0f"|format(pct) }}%</span>
+        </div>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('habitats.index') }}">
+            <input type="text" name="search" placeholder="Search habitat, type, or location..." value="{{ filters.search }}">
+            <select name="security_level">
+                <option value="">All Security Levels</option>
+                {% for val in choices.habitat_security %}
+                <option value="{{ val }}" {% if filters.security_level == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <select name="status">
+                <option value="">All Statuses</option>
+                {% for val in choices.habitat_status %}
+                <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('habitats.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Add Habitat</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Habitat Name</th>
+                    <th>Type</th>
+                    <th>Occupancy / Capacity</th>
+                    <th>Security Level</th>
+                    <th>Location</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in habitats %}
+                <tr>
+                    <td class="mono">#{{ h.habitat_id }}</td>
+                    <td><strong>{{ h.habitat_name }}</strong></td>
+                    <td>{{ h.habitat_type or '-' }}</td>
+                    <td class="mono">{{ h.occupancy }} / {{ h.capacity }}</td>
+                    <td>
+                        <span class="badge {% if h.security_level == 'Maximum' %}badge-danger{% elif h.security_level == 'High' %}badge-warn{% else %}badge-info{% endif %}">
+                            {{ h.security_level or '-' }}
+                        </span>
+                    </td>
+                    <td>{{ h.location or '-' }}</td>
+                    <td>
+                        <span class="badge {% if h.status == 'Active' %}badge-ok{% elif h.status == 'Maintenance' %}badge-warn{% else %}badge-muted{% endif %}">
+                            {{ h.status }}
+                        </span>
+                    </td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('habitats.edit', habitat_id=h.habitat_id) }}"
+                            data-fields="{{ {
+                                'habitat_name': h.habitat_name,
+                                'habitat_type': h.habitat_type or '',
+                                'capacity': h.capacity,
+                                'security_level': h.security_level or '',
+                                'location': h.location or '',
+                                'status': h.status
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('habitats.delete', habitat_id=h.habitat_id) }}"
+                            data-label="Habitat {{ h.habitat_name }} (#{{ h.habitat_id }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="empty-state">No habitats found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro habitat_form_fields() %}
+<div class="form-grid">
+    <div class="form-group">
+        <label>Habitat Name *</label>
+        <input type="text" name="habitat_name" required maxlength="100">
+    </div>
+    <div class="form-group">
+        <label>Habitat Type</label>
+        <input type="text" name="habitat_type" maxlength="50" placeholder="e.g., Forest, Grassland">
+    </div>
+    <div class="form-group">
+        <label>Capacity *</label>
+        <input type="number" name="capacity" required min="1">
+    </div>
+    <div class="form-group">
+        <label>Security Level</label>
+        <select name="security_level">
+            <option value="">Select security level...</option>
+            {% for val in choices.habitat_security %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Location</label>
+        <input type="text" name="location" maxlength="150" placeholder="e.g., North Zone">
+    </div>
+    <div class="form-group">
+        <label>Status *</label>
+        <select name="status" required>
+            {% for val in choices.habitat_status %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Add New Habitat</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('habitats.add') }}">
+            {{ habitat_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Habitat</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Habitat</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ habitat_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Habitat</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

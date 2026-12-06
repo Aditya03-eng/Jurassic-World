@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Bookings | Jurassic World DBMS{% endblock %}
+{% block page_title %}Booking Management{% endblock %}
+{% block page_subtitle %}Manage visitor ticket reservations, visit dates, ticket tiers, and billing amounts{% endblock %}
+
+{% block content %}
+<section class="telemetry-strip reveal-on-scroll" aria-label="Booking Revenue Telemetry">
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Bookings Shown</div>
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ bookings|length }}">{{ bookings|length }}</div>
+        <div class="kpi-sub">Ticket reservations</div>
+    </article>
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Total Tickets</div>
+        {% set ns = namespace(tix=0, rev=0.0) %}
+        {% for b in bookings %}
+            {% set ns.tix = ns.tix + b.number_of_tickets %}
+            {% if b.booking_status != 'Cancelled' %}{% set ns.rev = ns.rev + (b.total_amount|float) %}{% endif %}
+        {% endfor %}
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ ns.tix }}">{{ ns.tix }}</div>
+        <div class="kpi-sub">Active revenue: ${{ "%.2f"|format(ns.rev) }}</div>
+    </article>
+</section>
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('bookings.index') }}">
+            <input type="text" name="search" placeholder="Search visitor or ticket type..." value="{{ filters.search }}">
+            <select name="ticket_type">
+                <option value="">All Ticket Types</option>
+                {% for tt in ticket_types %}
+                <option value="{{ tt }}" {% if filters.ticket_type == tt %}selected{% endif %}>{{ tt }}</option>
+                {% endfor %}
+            </select>
+            <select name="booking_status">
+                <option value="">All Statuses</option>
+                {% for val in choices.booking_status %}
+                <option value="{{ val }}" {% if filters.booking_status == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('bookings.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Add Booking</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Visitor</th>
+                    <th>Booking Date</th>
+                    <th>Visit Date</th>
+                    <th>Ticket Type</th>
+                    <th>Tickets</th>
+                    <th>Total Amount</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in bookings %}
+                <tr>
+                    <td class="mono">#{{ b.booking_id }}</td>
+                    <td>
+                        <strong>{{ b.visitor_name }}</strong>
+                        <div class="panel-meta">{{ b.visitor_email or '' }}</div>
+                    </td>
+                    <td class="mono">{{ b.booking_date }}</td>
+                    <td class="mono">{{ b.visit_date }}</td>
+                    <td><span class="badge {% if b.ticket_type == 'VIP' %}badge-warn{% else %}badge-info{% endif %}">{{ b.ticket_type }}</span></td>
+                    <td class="mono">{{ b.number_of_tickets }}</td>
+                    <td class="mono">${{ "%.2f"|format(b.total_amount) }}</td>
+                    <td>
+                        <span class="badge {% if b.booking_status == 'Confirmed' %}badge-ok{% elif b.booking_status == 'Completed' %}badge-info{% else %}badge-danger{% endif %}">
+                            {{ b.booking_status }}
+                        </span>
+                    </td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('bookings.edit', booking_id=b.booking_id) }}"
+                            data-fields="{{ {
+                                'visitor_id': b.visitor_id,
+                                'booking_date': b.booking_date|string,
+                                'visit_date': b.visit_date|string,
+                                'ticket_type': b.ticket_type,
+                                'number_of_tickets': b.number_of_tickets,
+                                'total_amount': b.total_amount|string,
+                                'booking_status': b.booking_status
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('bookings.delete', booking_id=b.booking_id) }}"
+                            data-label="Booking #{{ b.booking_id }} ({{ b.visitor_name }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="empty-state">No bookings found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro booking_form_fields() %}
+<div class="form-grid">
+    <div class="form-group full">
+        <label>Visitor *</label>
+        <select name="visitor_id" required>
+            <option value="">Select visitor...</option>
+            {% for v in visitors_list %}
+            <option value="{{ v.visitor_id }}">{{ v.full_name }}{% if v.email %} ({{ v.email }}){% endif %}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Booking Date *</label>
+        <input type="date" name="booking_date" required>
+    </div>
+    <div class="form-group">
+        <label>Visit Date *</label>
+        <input type="date" name="visit_date" required>
+    </div>
+    <div class="form-group">
+        <label>Ticket Type *</label>
+        <input type="text" name="ticket_type" required maxlength="50" placeholder="e.g., VIP, Regular">
+    </div>
+    <div class="form-group">
+        <label>Number of Tickets *</label>
+        <input type="number" name="number_of_tickets" required min="1">
+    </div>
+    <div class="form-group">
+        <label>Total Amount *</label>
+        <input type="number" name="total_amount" required step="0.01" min="0">
+    </div>
+    <div class="form-group">
+        <label>Booking Status *</label>
+        <select name="booking_status" required>
+            {% for val in choices.booking_status %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Add New Booking</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('bookings.add') }}">
+            {{ booking_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Booking</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Booking</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ booking_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Booking</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

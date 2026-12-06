@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Attractions | Jurassic World DBMS{% endblock %}
+{% block page_title %}Attraction Management{% endblock %}
+{% block page_subtitle %}Manage park exhibits, observation decks, zone locations, and capacities{% endblock %}
+
+{% block content %}
+<section class="telemetry-strip reveal-on-scroll" aria-label="Attraction Telemetry">
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Park Attractions</div>
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ attractions|length }}">{{ attractions|length }}</div>
+        <div class="kpi-sub">Exhibits &amp; tour zones</div>
+    </article>
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Open Exhibits</div>
+        {% set ns = namespace(open_a=0, cap=0) %}
+        {% for a in attractions %}
+            {% if a.status == 'Open' %}{% set ns.open_a = ns.open_a + 1 %}{% endif %}
+            {% set ns.cap = ns.cap + a.capacity %}
+        {% endfor %}
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ ns.open_a }}">{{ ns.open_a }}</div>
+        <div class="kpi-sub">Combined capacity: {{ ns.cap }} guests</div>
+    </article>
+</section>
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('attractions.index') }}">
+            <input type="text" name="search" placeholder="Search attraction, location, or description..." value="{{ filters.search }}">
+            <select name="status">
+                <option value="">All Statuses</option>
+                {% for val in choices.attraction_status %}
+                <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('attractions.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Add Attraction</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Attraction Name</th>
+                    <th>Description</th>
+                    <th>Location</th>
+                    <th>Capacity</th>
+                    <th>Activities</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in attractions %}
+                <tr>
+                    <td class="mono">#{{ a.attraction_id }}</td>
+                    <td><strong>{{ a.attraction_name }}</strong></td>
+                    <td>{{ a.description or '-' }}</td>
+                    <td>{{ a.location or '-' }}</td>
+                    <td class="mono">{{ a.capacity }}</td>
+                    <td class="mono">{{ a.scheduled_activities }}</td>
+                    <td>
+                        <span class="badge {% if a.status == 'Open' %}badge-ok{% elif a.status == 'Maintenance' %}badge-warn{% else %}badge-danger{% endif %}">
+                            {{ a.status }}
+                        </span>
+                    </td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('attractions.edit', attraction_id=a.attraction_id) }}"
+                            data-fields="{{ {
+                                'attraction_name': a.attraction_name,
+                                'description': a.description or '',
+                                'location': a.location or '',
+                                'capacity': a.capacity,
+                                'status': a.status
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('attractions.delete', attraction_id=a.attraction_id) }}"
+                            data-label="Attraction {{ a.attraction_name }} (#{{ a.attraction_id }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="empty-state">No attractions found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro attraction_form_fields() %}
+<div class="form-grid">
+    <div class="form-group">
+        <label>Attraction Name *</label>
+        <input type="text" name="attraction_name" required maxlength="100">
+    </div>
+    <div class="form-group">
+        <label>Location</label>
+        <input type="text" name="location" maxlength="150" placeholder="e.g., Central Zone">
+    </div>
+    <div class="form-group">
+        <label>Capacity *</label>
+        <input type="number" name="capacity" required min="1">
+    </div>
+    <div class="form-group">
+        <label>Status *</label>
+        <select name="status" required>
+            {% for val in choices.attraction_status %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group full">
+        <label>Description</label>
+        <textarea name="description" rows="2"></textarea>
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Add New Attraction</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('attractions.add') }}">
+            {{ attraction_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Attraction</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Attraction</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ attraction_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Attraction</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

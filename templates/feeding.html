@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Feeding Schedules | Jurassic World DBMS{% endblock %}
+{% block page_title %}Feeding Schedule Management{% endblock %}
+{% block page_subtitle %}Manage dinosaur nutrition plans, food types, portion weights, and feeding times{% endblock %}
+
+{% block content %}
+<section class="telemetry-strip reveal-on-scroll" aria-label="Nutrition Telemetry">
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Feeding Schedules</div>
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ schedules|length }}">{{ schedules|length }}</div>
+        <div class="kpi-sub">Configured diet routines</div>
+    </article>
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Total Feed Ration</div>
+        {% set ns = namespace(total_kg=0) %}
+        {% for item in schedules %}{% set ns.total_kg = ns.total_kg + (item.quantity_kg|float) %}{% endfor %}
+        <div class="kpi-value" style="font-size: 1.85rem;">{{ "%.1f"|format(ns.total_kg) }} kg</div>
+        <div class="kpi-sub">Combined scheduled weight</div>
+    </article>
+</section>
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('feeding.index') }}">
+            <input type="text" name="search" placeholder="Search dinosaur, species, or food..." value="{{ filters.search }}">
+            <select name="dinosaur_id">
+                <option value="">All Dinosaurs</option>
+                {% for d in dinosaurs_list %}
+                <option value="{{ d.dinosaur_id }}" {% if filters.dinosaur_id == d.dinosaur_id|string %}selected{% endif %}>{{ d.dinosaur_name }}</option>
+                {% endfor %}
+            </select>
+            <select name="frequency">
+                <option value="">All Frequencies</option>
+                {% for f in frequencies %}
+                <option value="{{ f }}" {% if filters.frequency == f %}selected{% endif %}>{{ f }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('feeding.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Add Feeding Schedule</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Dinosaur</th>
+                    <th>Species &amp; Diet</th>
+                    <th>Food Type</th>
+                    <th>Quantity (kg)</th>
+                    <th>Feeding Time</th>
+                    <th>Frequency</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in schedules %}
+                <tr>
+                    <td class="mono">#{{ f.feeding_id }}</td>
+                    <td><strong>{{ f.dinosaur_name }}</strong></td>
+                    <td>{{ f.species_name }} <span class="panel-meta">({{ f.diet }})</span></td>
+                    <td>{{ f.food_type }}</td>
+                    <td class="mono">{{ f.quantity_kg }} kg</td>
+                    <td class="mono">{{ f.feeding_time_fmt }}</td>
+                    <td><span class="badge badge-info">{{ f.frequency or '-' }}</span></td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('feeding.edit', feeding_id=f.feeding_id) }}"
+                            data-fields="{{ {
+                                'dinosaur_id': f.dinosaur_id,
+                                'food_type': f.food_type,
+                                'quantity_kg': f.quantity_kg|string,
+                                'feeding_time': f.feeding_time_fmt,
+                                'frequency': f.frequency or ''
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('feeding.delete', feeding_id=f.feeding_id) }}"
+                            data-label="Feeding Schedule #{{ f.feeding_id }} ({{ f.dinosaur_name }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="empty-state">No feeding schedules found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro feeding_form_fields() %}
+<div class="form-grid">
+    <div class="form-group">
+        <label>Dinosaur *</label>
+        <select name="dinosaur_id" required>
+            <option value="">Select dinosaur...</option>
+            {% for d in dinosaurs_list %}
+            <option value="{{ d.dinosaur_id }}">{{ d.dinosaur_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Food Type *</label>
+        <input type="text" name="food_type" required maxlength="100" placeholder="e.g., Meat, Plants, Leaves">
+    </div>
+    <div class="form-group">
+        <label>Quantity (kg) *</label>
+        <input type="number" name="quantity_kg" required step="0.01" min="0.01">
+    </div>
+    <div class="form-group">
+        <label>Feeding Time *</label>
+        <input type="time" name="feeding_time" required>
+    </div>
+    <div class="form-group full">
+        <label>Frequency</label>
+        <input type="text" name="frequency" maxlength="50" placeholder="e.g., Daily, Twice Daily">
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Add Feeding Schedule</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('feeding.add') }}">
+            {{ feeding_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Schedule</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Feeding Schedule</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ feeding_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Schedule</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

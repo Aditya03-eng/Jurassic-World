@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Security Incidents | Jurassic World DBMS{% endblock %}
+{% block page_title %}Security Incident Management{% endblock %}
+{% block page_subtitle %}Log and resolve containment alerts, equipment failures, and perimeter events{% endblock %}
+
+{% block content %}
+{% set ns = namespace(open_count=0, resolved_count=0) %}
+{% for inc in incidents %}
+    {% if inc.resolution_status == 'Resolved' %}
+        {% set ns.resolved_count = ns.resolved_count + 1 %}
+    {% else %}
+        {% set ns.open_count = ns.open_count + 1 %}
+    {% endif %}
+{% endfor %}
+<section class="telemetry-strip reveal-on-scroll" aria-label="Security Alert Summary">
+    <article class="telemetry-card card-3d {% if ns.open_count > 0 %}alert-critical{% endif %}" data-tilt>
+        <div class="kpi-label">Active / Open Alerts</div>
+        <div class="kpi-value" style="font-size: 1.85rem; color: {% if ns.open_count > 0 %}#fca5a5{% else %}#6ee7b7{% endif %};" data-count="{{ ns.open_count }}">{{ ns.open_count }}</div>
+        <div class="kpi-sub">Pending or under investigation</div>
+    </article>
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Resolved Incidents</div>
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ ns.resolved_count }}">{{ ns.resolved_count }}</div>
+        <div class="kpi-sub">Cleared containment events</div>
+    </article>
+    {% if incidents %}
+    <article class="telemetry-card card-3d {% if incidents[0].severity in ['Critical', 'High'] %}alert-critical{% else %}alert-warn{% endif %}" data-tilt>
+        <div class="kpi-label">Most Recent Event</div>
+        <div style="font-family: 'Space Grotesk', sans-serif; font-size: 1.08rem; font-weight: 700;">{{ incidents[0].incident_type }}</div>
+        <div class="panel-meta">{{ incidents[0].habitat_name }} &bull; {{ incidents[0].severity }} ({{ incidents[0].resolution_status }})</div>
+    </article>
+    {% endif %}
+</section>
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('incidents.index') }}">
+            <input type="text" name="search" placeholder="Search incident type, description, habitat..." value="{{ filters.search }}">
+            <select name="habitat_id">
+                <option value="">All Habitats</option>
+                {% for h in habitats_list %}
+                <option value="{{ h.habitat_id }}" {% if filters.habitat_id == h.habitat_id|string %}selected{% endif %}>{{ h.habitat_name }}</option>
+                {% endfor %}
+            </select>
+            <select name="severity">
+                <option value="">All Severities</option>
+                {% for val in choices.incident_severity %}
+                <option value="{{ val }}" {% if filters.severity == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <select name="resolution_status">
+                <option value="">All Resolutions</option>
+                {% for val in choices.incident_resolution %}
+                <option value="{{ val }}" {% if filters.resolution_status == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('incidents.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Log Incident</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Incident Type</th>
+                    <th>Habitat</th>
+                    <th>Dinosaur</th>
+                    <th>Reported By</th>
+                    <th>Date &amp; Time</th>
+                    <th>Severity</th>
+                    <th>Resolution</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for i in incidents %}
+                <tr>
+                    <td class="mono">#{{ i.incident_id }}</td>
+                    <td>
+                        <strong>{{ i.incident_type }}</strong>
+                        <div class="panel-meta">{{ i.description or '' }}</div>
+                    </td>
+                    <td>{{ i.habitat_name }}</td>
+                    <td>{{ i.dinosaur_name or 'N/A' }}</td>
+                    <td>{{ i.staff_name }}</td>
+                    <td class="mono">{{ i.incident_datetime }}</td>
+                    <td>
+                        <span class="badge {% if i.severity in ['Critical', 'High'] %}badge-danger{% elif i.severity == 'Medium' %}badge-warn{% else %}badge-info{% endif %}">
+                            {{ i.severity or '-' }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge {% if i.resolution_status == 'Resolved' %}badge-ok{% elif i.resolution_status == 'Investigating' %}badge-warn{% else %}badge-danger{% endif %}">
+                            {{ i.resolution_status }}
+                        </span>
+                    </td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('incidents.edit', incident_id=i.incident_id) }}"
+                            data-fields="{{ {
+                                'habitat_id': i.habitat_id,
+                                'dinosaur_id': i.dinosaur_id or '',
+                                'reported_by_staff_id': i.reported_by_staff_id,
+                                'incident_type': i.incident_type,
+                                'description': i.description or '',
+                                'incident_datetime': i.incident_datetime_input,
+                                'severity': i.severity or '',
+                                'resolution_status': i.resolution_status
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('incidents.delete', incident_id=i.incident_id) }}"
+                            data-label="Incident #{{ i.incident_id }} ({{ i.incident_type }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="empty-state">No security incidents found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro incident_form_fields() %}
+<div class="form-grid">
+    <div class="form-group">
+        <label>Incident Type *</label>
+        <input type="text" name="incident_type" required maxlength="100" placeholder="e.g., Fence Damage">
+    </div>
+    <div class="form-group">
+        <label>Habitat *</label>
+        <select name="habitat_id" required>
+            <option value="">Select habitat...</option>
+            {% for h in habitats_list %}
+            <option value="{{ h.habitat_id }}">{{ h.habitat_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Involved Dinosaur</label>
+        <select name="dinosaur_id">
+            <option value="">None / General</option>
+            {% for d in dinosaurs_list %}
+            <option value="{{ d.dinosaur_id }}">{{ d.dinosaur_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Reported By Staff *</label>
+        <select name="reported_by_staff_id" required>
+            <option value="">Select staff...</option>
+            {% for s in staff_list %}
+            <option value="{{ s.staff_id }}">{{ s.full_name }} ({{ s.role }})</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Incident Date &amp; Time *</label>
+        <input type="datetime-local" name="incident_datetime" required>
+    </div>
+    <div class="form-group">
+        <label>Severity</label>
+        <select name="severity">
+            <option value="">Select severity...</option>
+            {% for val in choices.incident_severity %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group full">
+        <label>Resolution Status *</label>
+        <select name="resolution_status" required>
+            {% for val in choices.incident_resolution %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group full">
+        <label>Description</label>
+        <textarea name="description" rows="2"></textarea>
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Log Security Incident</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('incidents.add') }}">
+            {{ incident_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Log Incident</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Security Incident</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ incident_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Incident</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

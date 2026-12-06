@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Species | Jurassic World DBMS{% endblock %}
+{% block page_title %}Species Management{% endblock %}
+{% block page_subtitle %}Genetic catalog, dietary classifications, lifespans, and conservation status{% endblock %}
+
+{% block content %}
+<section class="telemetry-strip reveal-on-scroll" aria-label="Species Catalog Telemetry">
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Cataloged Species</div>
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ species_list|length }}">{{ species_list|length }}</div>
+        <div class="kpi-sub">Genetic lineages matching view</div>
+    </article>
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Carnivore Lineages</div>
+        {% set ns = namespace(carn=0, herb=0) %}
+        {% for sp in species_list %}
+            {% if sp.diet == 'Carnivore' %}{% set ns.carn = ns.carn + 1 %}{% endif %}
+            {% if sp.diet == 'Herbivore' %}{% set ns.herb = ns.herb + 1 %}{% endif %}
+        {% endfor %}
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ ns.carn }}">{{ ns.carn }}</div>
+        <div class="kpi-sub">Apex &amp; predatory species</div>
+    </article>
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Herbivore Lineages</div>
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ ns.herb }}">{{ ns.herb }}</div>
+        <div class="kpi-sub">Plant-foraging species</div>
+    </article>
+</section>
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('species.index') }}">
+            <input type="text" name="search" placeholder="Search species or scientific name..." value="{{ filters.search }}">
+            <select name="diet">
+                <option value="">All Diets</option>
+                {% for val in choices.species_diet %}
+                <option value="{{ val }}" {% if filters.diet == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('species.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Add Species</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Species Name</th>
+                    <th>Scientific Name</th>
+                    <th>Diet</th>
+                    <th>Avg. Lifespan (yrs)</th>
+                    <th>Conservation Status</th>
+                    <th>Dinosaurs</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in species_list %}
+                <tr>
+                    <td class="mono">#{{ s.species_id }}</td>
+                    <td><strong>{{ s.species_name }}</strong></td>
+                    <td><em>{{ s.scientific_name or '-' }}</em></td>
+                    <td>
+                        <span class="badge {% if s.diet == 'Carnivore' %}badge-danger{% elif s.diet == 'Herbivore' %}badge-ok{% else %}badge-warn{% endif %}">
+                            {{ s.diet }}
+                        </span>
+                    </td>
+                    <td class="mono">{{ s.average_lifespan or '-' }}</td>
+                    <td>{{ s.conservation_status or '-' }}</td>
+                    <td class="mono">{{ s.dinosaur_count }}</td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('species.edit', species_id=s.species_id) }}"
+                            data-fields="{{ {
+                                'species_name': s.species_name,
+                                'scientific_name': s.scientific_name or '',
+                                'diet': s.diet,
+                                'average_lifespan': s.average_lifespan or '',
+                                'conservation_status': s.conservation_status or ''
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('species.delete', species_id=s.species_id) }}"
+                            data-label="Species {{ s.species_name }} (#{{ s.species_id }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="empty-state">No species found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro species_form_fields() %}
+<div class="form-grid">
+    <div class="form-group">
+        <label>Species Name *</label>
+        <input type="text" name="species_name" required maxlength="100">
+    </div>
+    <div class="form-group">
+        <label>Scientific Name</label>
+        <input type="text" name="scientific_name" maxlength="150">
+    </div>
+    <div class="form-group">
+        <label>Diet *</label>
+        <select name="diet" required>
+            {% for val in choices.species_diet %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Average Lifespan (years)</label>
+        <input type="number" name="average_lifespan" min="1">
+    </div>
+    <div class="form-group full">
+        <label>Conservation Status</label>
+        <input type="text" name="conservation_status" maxlength="50" placeholder="e.g., Extinct, Recreated">
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Add New Species</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('species.add') }}">
+            {{ species_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Species</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Species</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ species_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Species</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

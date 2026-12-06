@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+
+{% block title %}Control Center | Jurassic World DBMS{% endblock %}
+{% block page_title %}Park Command Dashboard{% endblock %}
+{% block page_subtitle %}Real-time operational metrics from jurassic_world_db{% endblock %}
+
+{% block content %}
+<section class="hero-command-grid">
+    <div class="hero-banner">
+        <img src="{{ url_for('static', filename='images/park_banner.jpg') }}" alt="Bio-Dome Command Telemetry">
+        <div class="hero-scanline" aria-hidden="true"></div>
+        <div class="hero-overlay">
+            <div>
+                <span class="hero-tag">SECTOR 01 // BIO-CONTAINMENT COMMAND</span>
+                <h3 class="hero-title">Jurassic World Command Telemetry</h3>
+                <p class="hero-desc">
+                    Unified relational control center tracking biological specimens, enclosure capacity, veterinary care,
+                    feeding schedules, guest bookings, and perimeter security incidents.
+                </p>
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <a href="{{ url_for('dinosaurs.index') }}" class="btn btn-primary">Manage Dinosaurs</a>
+                <a href="{{ url_for('reports.index') }}" class="btn btn-amber">SQL Reports</a>
+            </div>
+        </div>
+    </div>
+
+    <aside class="holo-console" aria-label="Interactive 3D Bio-Dome Hologram">
+        <div class="holo-header">
+            <span>HOLO-DOME // 3D TELEMETRY</span>
+            <span class="badge badge-ok">LIVE 3D</span>
+        </div>
+        <div class="holo-stage" title="Drag to rotate 3D containment dome">
+            <canvas id="holoDome3D"></canvas>
+        </div>
+        <div class="holo-footer">
+            <span>SECTORS: {{ counts.total_habitats }} ACTIVE</span>
+            <span>DRAG TO ROTATE 3D</span>
+        </div>
+    </aside>
+</section>
+
+<section class="kpi-grid">
+    <div class="kpi-card card-3d" data-tilt>
+        <div class="kpi-label">Total Dinosaurs</div>
+        <div class="kpi-value" data-count="{{ counts.total_dinosaurs }}">{{ counts.total_dinosaurs }}</div>
+        <div class="kpi-sub">Active specimens registered</div>
+    </div>
+    <div class="kpi-card card-3d" data-tilt>
+        <div class="kpi-label">Total Species</div>
+        <div class="kpi-value" data-count="{{ counts.total_species }}">{{ counts.total_species }}</div>
+        <div class="kpi-sub">Cataloged genetic lineages</div>
+    </div>
+    <div class="kpi-card card-3d" data-tilt>
+        <div class="kpi-label">Total Habitats</div>
+        <div class="kpi-value" data-count="{{ counts.total_habitats }}">{{ counts.total_habitats }}</div>
+        <div class="kpi-sub">Containment sectors</div>
+    </div>
+    <div class="kpi-card card-3d" data-tilt>
+        <div class="kpi-label">Total Visitors</div>
+        <div class="kpi-value" data-count="{{ counts.total_visitors }}">{{ counts.total_visitors }}</div>
+        <div class="kpi-sub">Registered park guests</div>
+    </div>
+    <div class="kpi-card card-3d" data-tilt>
+        <div class="kpi-label">Total Bookings</div>
+        <div class="kpi-value" data-count="{{ counts.total_bookings }}">{{ counts.total_bookings }}</div>
+        <div class="kpi-sub" data-count-currency="{{ counts.total_revenue or 0 }}">Revenue: ${{ "%.2f"|format(counts.total_revenue or 0) }}</div>
+    </div>
+    <div class="kpi-card card-3d" data-tilt>
+        <div class="kpi-label">Active Incidents</div>
+        <div class="kpi-value" data-count="{{ counts.open_incidents }}" style="color: {% if counts.open_incidents > 0 %}#fca5a5{% else %}#6ee7b7{% endif %};">{{ counts.open_incidents }}</div>
+        <div class="kpi-sub">Pending or investigating</div>
+    </div>
+</section>
+
+<div class="grid-2">
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">Dinosaur Health Overview</h3>
+            <span class="panel-meta">GROUP BY health_status</span>
+        </div>
+        <div class="chart-box">
+            <canvas id="healthChart"></canvas>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;">
+            {% for row in health_overview %}
+                <span class="badge {% if row.health_status == 'Healthy' %}badge-ok{% elif row.health_status == 'Under Observation' %}badge-warn{% else %}badge-danger{% endif %}">
+                    {{ row.health_status }}: {{ row.total }}
+                </span>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">Habitat Occupancy Overview</h3>
+            <span class="panel-meta">LEFT JOIN dinosaurs</span>
+        </div>
+        <div class="chart-box" style="height: 155px; margin-bottom: 14px;">
+            <canvas id="dashOccupancyChart"></canvas>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+            {% for hab in habitat_occupancy %}
+                {% set pct = ((hab.occupied / hab.capacity) * 100) if hab.capacity else 0 %}
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                        <div>
+                            <strong>{{ hab.habitat_name }}</strong>
+                            <span class="panel-meta">({{ hab.habitat_type or 'Enclosure' }} &bull; {{ hab.security_level }})</span>
+                        </div>
+                        <span class="mono">{{ hab.occupied }} / {{ hab.capacity }} ({{ "%.0f"|format(pct) }}%)</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" data-progress="{{ [pct, 100]|min }}" style="width: {{ [pct, 100]|min }}%;"></div>
+                    </div>
+                </div>
+            {% else %}
+                <div class="empty-state">No habitats found.</div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+
+<div class="grid-2">
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">Recent Security Incidents</h3>
+            <a href="{{ url_for('incidents.index') }}" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Type</th>
+                        <th>Habitat</th>
+                        <th>Severity</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inc in recent_incidents %}
+                    <tr>
+                        <td>
+                            <strong>{{ inc.incident_type }}</strong>
+                            <div class="panel-meta">{{ inc.reported_by }}{% if inc.dinosaur_name %} &bull; {{ inc.dinosaur_name }}{% endif %}</div>
+                        </td>
+                        <td>{{ inc.habitat_name }}</td>
+                        <td>
+                            <span class="badge {% if inc.severity in ['Critical', 'High'] %}badge-danger{% elif inc.severity == 'Medium' %}badge-warn{% else %}badge-info{% endif %}">
+                                {{ inc.severity }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge {% if inc.resolution_status == 'Resolved' %}badge-ok{% elif inc.resolution_status == 'Investigating' %}badge-warn{% else %}badge-danger{% endif %}">
+                                {{ inc.resolution_status }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="empty-state">No incidents logged.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel reveal-on-scroll">
+        <div class="panel-header">
+            <h3 class="panel-title">Recent Veterinary Activities</h3>
+            <a href="{{ url_for('veterinary.index') }}" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Dinosaur</th>
+                        <th>Diagnosis</th>
+                        <th>Exam Date</th>
+                        <th>Next Checkup</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for vet in recent_vet %}
+                    <tr>
+                        <td>
+                            <strong>{{ vet.dinosaur_name }}</strong>
+                            <div class="panel-meta">{{ vet.vet_name }}</div>
+                        </td>
+                        <td>{{ vet.diagnosis or '-' }}</td>
+                        <td class="mono">{{ vet.examination_date }}</td>
+                        <td class="mono">{{ vet.next_checkup or '-' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="empty-state">No veterinary records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<section class="panel reveal-on-scroll">
+    <div class="panel-header">
+        <h3 class="panel-title">Feeding Schedule Overview</h3>
+        <a href="{{ url_for('feeding.index') }}" class="btn btn-secondary btn-sm">Manage Schedules</a>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Dinosaur</th>
+                    <th>Species</th>
+                    <th>Food Type</th>
+                    <th>Quantity (kg)</th>
+                    <th>Frequency</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for feed in feeding_overview %}
+                <tr>
+                    <td class="mono">{{ feed.feeding_time }}</td>
+                    <td><strong>{{ feed.dinosaur_name }}</strong></td>
+                    <td>{{ feed.species_name }}</td>
+                    <td>{{ feed.food_type }}</td>
+                    <td class="mono">{{ feed.quantity_kg }} kg</td>
+                    <td><span class="badge badge-info">{{ feed.frequency or 'Custom' }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty-state">No feeding schedules configured.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    if (typeof Chart === "undefined") return;
+    const anim = window.JW_REDUCED_MOTION ? false : { duration: 950, easing: "easeOutQuart" };
+
+    const healthCanvas = document.getElementById("healthChart");
+    if (healthCanvas) {
+        new Chart(healthCanvas, {
+            type: "doughnut",
+            data: {
+                labels: {{ health_overview | map(attribute='health_status') | list | tojson }},
+                datasets: [{
+                    data: {{ health_overview | map(attribute='total') | list | tojson }},
+                    backgroundColor: ["#10b981", "#f59e0b", "#ef4444", "#38bdf8"],
+                    borderColor: "#091310",
+                    borderWidth: 2,
+                    hoverOffset: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: "68%",
+                animation: anim,
+                plugins: {
+                    legend: {
+                        position: "bottom",
+                        labels: { color: "#cbd5e1", padding: 14 }
+                    }
+                }
+            }
+        });
+    }
+
+    const occCanvas = document.getElementById("dashOccupancyChart");
+    if (occCanvas) {
+        new Chart(occCanvas, {
+            type: "bar",
+            data: {
+                labels: {{ habitat_occupancy | map(attribute='habitat_name') | list | tojson }},
+                datasets: [
+                    {
+                        label: "Occupied",
+                        data: {{ habitat_occupancy | map(attribute='occupied') | list | tojson }},
+                        backgroundColor: "rgba(16, 185, 129, 0.72)",
+                        borderColor: "#34d399",
+                        borderWidth: 1,
+                        borderRadius: 6
+                    },
+                    {
+                        label: "Capacity",
+                        data: {{ habitat_occupancy | map(attribute='capacity') | list | tojson }},
+                        backgroundColor: "rgba(148, 163, 184, 0.2)",
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: anim,
+                plugins: {
+                    legend: { labels: { color: "#cbd5e1", boxWidth: 12 } }
+                },
+                scales: {
+                    x: { ticks: { color: "#98aea4" }, grid: { color: "rgba(255,255,255,0.04)" } },
+                    y: { beginAtZero: true, ticks: { color: "#98aea4" }, grid: { color: "rgba(255,255,255,0.04)" } }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

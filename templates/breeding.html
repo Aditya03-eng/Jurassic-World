@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}Breeding Records | Jurassic World DBMS{% endblock %}
+{% block page_title %}Breeding Program Management{% endblock %}
+{% block page_subtitle %}Track parent lineages, expected &amp; actual hatch dates, and registered offspring{% endblock %}
+
+{% block content %}
+<section class="telemetry-strip reveal-on-scroll" aria-label="Breeding Program Telemetry">
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">Breeding Records</div>
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ records|length }}">{{ records|length }}</div>
+        <div class="kpi-sub">Tracked genetic pairings</div>
+    </article>
+    <article class="telemetry-card card-3d" data-tilt>
+        <div class="kpi-label">In Progress</div>
+        {% set ns = namespace(prog=0) %}
+        {% for r in records %}{% if r.status == 'In Progress' %}{% set ns.prog = ns.prog + 1 %}{% endif %}{% endfor %}
+        <div class="kpi-value" style="font-size: 1.85rem;" data-count="{{ ns.prog }}">{{ ns.prog }}</div>
+        <div class="kpi-sub">Active incubation cycles</div>
+    </article>
+</section>
+
+<div class="panel reveal-on-scroll">
+    <div class="toolbar">
+        <form class="filter-form" method="GET" action="{{ url_for('breeding.index') }}">
+            <input type="text" name="search" placeholder="Search parent or offspring name..." value="{{ filters.search }}">
+            <select name="status">
+                <option value="">All Statuses</option>
+                {% for val in choices.breeding_status %}
+                <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ val }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filter</button>
+            <a href="{{ url_for('breeding.index') }}" class="btn btn-secondary">Reset</a>
+        </form>
+        <button type="button" class="btn btn-primary" data-open-modal="addModal">+ Add Breeding Record</button>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Parent 1</th>
+                    <th>Parent 2</th>
+                    <th>Offspring</th>
+                    <th>Breeding Date</th>
+                    <th>Expected Hatch</th>
+                    <th>Actual Hatch</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in records %}
+                <tr>
+                    <td class="mono">#{{ r.breeding_id }}</td>
+                    <td><strong>{{ r.parent1_name }}</strong></td>
+                    <td><strong>{{ r.parent2_name }}</strong></td>
+                    <td>{{ r.offspring_name or 'Pending' }}</td>
+                    <td class="mono">{{ r.breeding_date }}</td>
+                    <td class="mono">{{ r.expected_hatch_date or '-' }}</td>
+                    <td class="mono">{{ r.actual_hatch_date or '-' }}</td>
+                    <td>
+                        <span class="badge {% if r.status == 'Successful' %}badge-ok{% elif r.status == 'In Progress' %}badge-warn{% else %}badge-danger{% endif %}">
+                            {{ r.status }}
+                        </span>
+                    </td>
+                    <td class="actions-cell">
+                        <button type="button" class="btn btn-secondary btn-sm btn-edit-row"
+                            data-action="{{ url_for('breeding.edit', breeding_id=r.breeding_id) }}"
+                            data-fields="{{ {
+                                'parent1_dinosaur_id': r.parent1_dinosaur_id,
+                                'parent2_dinosaur_id': r.parent2_dinosaur_id,
+                                'offspring_dinosaur_id': r.offspring_dinosaur_id or '',
+                                'breeding_date': r.breeding_date|string,
+                                'expected_hatch_date': r.expected_hatch_date|string if r.expected_hatch_date else '',
+                                'actual_hatch_date': r.actual_hatch_date|string if r.actual_hatch_date else '',
+                                'status': r.status
+                            } | tojson | forceescape }}">Edit</button>
+                        <button type="button" class="btn btn-danger btn-sm btn-delete-row"
+                            data-action="{{ url_for('breeding.delete', breeding_id=r.breeding_id) }}"
+                            data-label="Breeding Record #{{ r.breeding_id }} ({{ r.parent1_name }} &amp; {{ r.parent2_name }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="empty-state">No breeding records found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% macro breeding_form_fields() %}
+<div class="form-grid">
+    <div class="form-group">
+        <label>Parent 1 Dinosaur *</label>
+        <select name="parent1_dinosaur_id" required>
+            <option value="">Select parent 1...</option>
+            {% for d in dinosaurs_list %}
+            <option value="{{ d.dinosaur_id }}">{{ d.dinosaur_name }} ({{ d.sex or 'Unknown' }})</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Parent 2 Dinosaur *</label>
+        <select name="parent2_dinosaur_id" required>
+            <option value="">Select parent 2...</option>
+            {% for d in dinosaurs_list %}
+            <option value="{{ d.dinosaur_id }}">{{ d.dinosaur_name }} ({{ d.sex or 'Unknown' }})</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Offspring Dinosaur (Unique)</label>
+        <select name="offspring_dinosaur_id">
+            <option value="">None / Not hatched yet</option>
+            {% for d in dinosaurs_list %}
+            <option value="{{ d.dinosaur_id }}">{{ d.dinosaur_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Status *</label>
+        <select name="status" required>
+            {% for val in choices.breeding_status %}
+            <option value="{{ val }}">{{ val }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group">
+        <label>Breeding Date *</label>
+        <input type="date" name="breeding_date" required>
+    </div>
+    <div class="form-group">
+        <label>Expected Hatch Date</label>
+        <input type="date" name="expected_hatch_date">
+    </div>
+    <div class="form-group full">
+        <label>Actual Hatch Date</label>
+        <input type="date" name="actual_hatch_date">
+    </div>
+</div>
+{% endmacro %}
+
+<div class="modal-backdrop" id="addModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Add Breeding Record</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('breeding.add') }}">
+            {{ breeding_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Record</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Breeding Record</h3>
+            <button class="modal-close" type="button" data-close-modal>&times;</button>
+        </div>
+        <form id="editForm" method="POST">
+            {{ breeding_form_fields() }}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+                <button type="submit" class="btn btn-primary">Update Record</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

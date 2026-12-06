@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} | Jurassic World{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}System Diagnostics{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width: 680px; margin: 40px auto;">
+    <div class="panel-header">
+        <h3 class="panel-title" style="color: #fca5a5;">{{ title }}</h3>
+    </div>
+    <p>{{ message }}</p>
+    <p style="color: var(--text-secondary);">{{ hint }}</p>
+    <div style="margin-top: 18px;">
+        <a href="{{ url_for('dashboard.index') }}" class="btn btn-primary">Return to Dashboard</a>
+    </div>
+</div>
+{% endblock %}
