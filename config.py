@@ -4,24 +4,24 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
 if (BASE_DIR / ".env").exists():
-    load_dotenv(BASE_DIR / ".env", override=True)
+    load_dotenv(BASE_DIR / ".env")
 elif (BASE_DIR / "project.env").exists():
-    load_dotenv(BASE_DIR / "project.env", override=True)
+    load_dotenv(BASE_DIR / "project.env")
 else:
-    load_dotenv(override=True)
+    load_dotenv()
 
 
 class Config:
     """Application configuration loaded from environment variables."""
 
     SECRET_KEY = os.getenv("SECRET_KEY", "jurassic-world-dev-key-change-me")
-    DEBUG = os.getenv("FLASK_DEBUG", "1") == "1"
+    DEBUG = os.getenv("FLASK_DEBUG", "0").lower() in ("1", "true", "yes")
 
-    DB_HOST = os.getenv("DB_HOST", "localhost")
-    DB_PORT = int(os.getenv("DB_PORT", "3306"))
-    DB_USER = os.getenv("DB_USER", "root")
-    DB_PASSWORD = os.getenv("DB_PASSWORD", "")
-    DB_NAME = os.getenv("DB_NAME", "jurassic_world_db")
+    DB_HOST = os.getenv("DB_HOST") or os.getenv("MYSQLHOST") or "localhost"
+    DB_PORT = int(os.getenv("DB_PORT") or os.getenv("MYSQLPORT") or "3306")
+    DB_USER = os.getenv("DB_USER") or os.getenv("MYSQLUSER") or "root"
+    DB_PASSWORD = os.getenv("DB_PASSWORD") or os.getenv("MYSQLPASSWORD") or ""
+    DB_NAME = os.getenv("DB_NAME") or os.getenv("MYSQLDATABASE") or "jurassic_world_db"
 
 
 # Exact ENUM / CHECK constraint choices verified from Dump20261206.sql

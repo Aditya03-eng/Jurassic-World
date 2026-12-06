@@ -1,3 +1,5 @@
+import os
+
 from flask import Flask, render_template
 
 from config import Config
@@ -55,4 +57,5 @@ def create_app(config_class=Config):
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=app.config.get("DEBUG", True), host="127.0.0.1", port=5000)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(debug=app.config.get("DEBUG", False), host="0.0.0.0", port=port)
